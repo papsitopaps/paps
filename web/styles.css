@@ -142,9 +142,9 @@ main { max-width: 1160px; margin: 0 auto; padding: 16px max(16px, env(safe-area-
 .val:focus { outline: none; }
 .val.ok { color: var(--good); }
 .val.off { color: var(--mid); }
-.steps { display: flex; gap: 6px; flex: none; }
+.steps { display: flex; gap: 12px; flex: none; }
 .steps button {
-  width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--ink);
+  position: relative; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--ink);
   display: grid; place-items: center; cursor: pointer; touch-action: manipulation; transition: background .12s, transform .08s;
 }
 .steps button:hover { background: color-mix(in srgb, var(--accent) 14%, var(--surface-2)); }
@@ -435,7 +435,7 @@ label.row { cursor: pointer; }
 .flour-card .flour-select { min-width: 0; text-overflow: ellipsis; }
 .fc-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .fc-row .val { width: 100%; min-width: 0; text-align: center; font-size: 1.25rem; }
-.fc-step { flex: none; touch-action: manipulation; width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--ink); display: grid; place-items: center; cursor: pointer; }
+.fc-step { flex: none; position: relative; touch-action: manipulation; width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--ink); display: grid; place-items: center; cursor: pointer; }
 .fc-step svg { width: 14px; height: 14px; }
 .fc-bar { height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
 .fc-bar > span { display: block; height: 100%; width: var(--w); background: var(--accent); border-radius: 2px; transition: width .2s; }
@@ -452,3 +452,35 @@ label.row { cursor: pointer; }
 .g-sub { display: block; margin-top: 3px; font: 500 .72rem/1 var(--font-body, inherit); color: var(--muted); letter-spacing: 0; }
 .checklist .g-sub, td .g-sub { display: inline; margin: 0 0 0 6px; }
 .ingredients .g-sub { color: var(--hero-muted); }
+
+/* Touch targets: the round buttons look small but react in a 44px area. */
+.steps button::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
+.fc-step::after { content: ""; position: absolute; inset: -7px -4px; }
+.val { padding: 6px 0; margin: -6px 0; }
+.seg.yeast { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+.seg.yeast button { line-height: 1.15; }
+@media (pointer: coarse) {
+  .chip, .size-box .chip { padding: 9px 13px; }
+  .seg button { min-height: 40px; }
+  .flour-select { min-height: 40px; }
+  .advice summary { padding: 8px 0; }
+}
+
+/* Recipe bar on phones, shown while the recipe is below the screen */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.peek { display: none; }
+.hero { scroll-margin-top: 76px; }
+@media (max-width: 899px) {
+  .peeking .peek {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    border: 0; border-top: 1px solid var(--line); background: var(--hero-bg); color: var(--hero-ink); text-align: left; cursor: pointer;
+  }
+  .peek > span:not(.sr) { min-width: 0; }
+  .peek small { display: block; font: 500 .72rem/1.3 var(--font-body); color: var(--hero-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .peek b { font: 700 1.02rem/1.2 var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .peek i { flex: none; display: grid; }
+  .peek svg { width: 20px; height: 20px; }
+  .peeking .toast { bottom: calc(env(safe-area-inset-bottom) + 80px); }
+}
+@media print { .peek { display: none !important; } }

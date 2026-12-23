@@ -16,6 +16,7 @@ export const BASE = {
 
 export const STYLES = {
   neapolitan: {
+    shape: 'Shape the balls', shapeFirst: true,
     size: { round: true, factor: 0.34, choices: [25, 28, 30, 33, 35] },
     about: 'Soft, thin pizza from Naples with a puffy, airy rim (cornicione), baked in 60–90 seconds in a very hot oven.',
     traits: ["Water 58–65%", "Salt 2.5–3%", "Type 00 flour, W 250–300", "Stone 430–485 °C, 60–90 s", "No oil or sugar"],
@@ -24,6 +25,7 @@ export const STYLES = {
     defaults: { ddt: 23, rt2Hours: 4, ovenTemp: 450, bakeSeconds: 75, flourW: 260 },
   },
   contemporary: {
+    shape: 'Shape the balls',
     size: { round: true, factor: 0.36, choices: [28, 30, 32, 34] },
     about: 'A modern Neapolitan with a tall, open, very light rim (canotto). More water and a longer, mostly cold fermentation, often with a biga or poolish.',
     traits: ["Water 68–78%", "Cold ferment 24–72 h", "Biga or poolish often used", "Flour W 300–340", "Stone 420–460 °C, 70–100 s"],
@@ -32,6 +34,7 @@ export const STYLES = {
     defaults: { ddt: 20, ballWeight: 270, hydration: 70, salt: 2.8, rt1Hours: 2, ctHours: 24, rt2Hours: 4, rtTemp: 21, ovenTemp: 440, bakeSeconds: 85, flourW: 300 },
   },
   detroit: {
+    shape: 'Put the dough in the oiled pan',
     size: { factor: 0.55, choices: [[20, 25], [25, 35], [30, 40]] },
     about: 'A thick, rectangular pan pizza from Detroit with an airy crumb, cheese baked right to the edges into a crisp caramelised crust, and the sauce on top.',
     traits: ["Water 68–75%", "Oiled steel pan, 25 × 35 cm", "Cheese to the edges (frico)", "Home oven 250–290 °C, 12–15 min"],
@@ -40,6 +43,7 @@ export const STYLES = {
     defaults: { ddt: 24, ballWeight: 520, hydration: 70, salt: 2.2, fat: 2, rt1Hours: 2, ctHours: 24, rt2Hours: 2.5, rtTemp: 22, yeastType: 'IDY' },
   },
   roman: {
+    shape: 'Put the dough in the oiled pan',
     size: { factor: 0.6, choices: [[30, 40], [35, 45], [40, 60]] },
     about: 'Pizza in teglia: a very wet dough with a long cold rise, baked in an oiled rectangular pan for a crisp base and a light, honeycombed crumb. Sold by the slice in Rome.',
     traits: ["Water 75–90%", "Cold rise 24–72 h", "Strong flour, W 300+", "Oiled pan", "250–300 °C, 15–20 min"],
@@ -48,6 +52,7 @@ export const STYLES = {
     defaults: { ddt: 21, ballWeight: 600, hydration: 80, salt: 2.5, fat: 3, rt1Hours: 2, ctHours: 48, rt2Hours: 3, yeastType: 'IDY' },
   },
   focaccia: {
+    shape: 'Put the dough in the oiled tray',
     size: { factor: 0.65, choices: [[20, 30], [25, 35], [30, 40]] },
     about: 'Oiled, dimpled flatbread from Liguria, with a crisp, golden base and a soft, open crumb.',
     traits: ["Water 70–85%", "Olive oil in and on the dough", "Proofed in the tray", "220–250 °C, 20–30 min"],
@@ -56,6 +61,7 @@ export const STYLES = {
     defaults: { ddt: 24, ballWeight: 800, hydration: 75, salt: 2.5, fat: 5, rt1Hours: 3, rt2Hours: 2, ctHours: 18, yeastType: 'IDY' },
   },
   baguette: {
+    shape: 'Shape the baguettes',
     about: 'Long, thin French bread with a crackling crust and an open, creamy crumb. A poolish adds flavour.',
     traits: ["Water 65–75%", "Salt about 2%", "Poolish for flavour", "240–250 °C with steam, 20–25 min"],
     name: 'Baguette', piece: 'Baguettes', weight: 'Weight each', rt1: 'Bulk (RT)', rt2: 'Final proof',
@@ -63,6 +69,7 @@ export const STYLES = {
     defaults: { ddt: 24, balls: 3, ballWeight: 350, hydration: 70, salt: 2, rt1Hours: 3, rt2Hours: 1, rtTemp: 22, yeastType: 'CY', poolishPct: 40, poolishHours: 12 },
   },
   bread: {
+    shape: 'Shape the loaves', shapeFirst: true,
     about: 'A naturally leavened loaf made with a sourdough starter: deep flavour, a chewy crust and an open crumb.',
     traits: ["Water 70–85%", "Levain 10–25% of the flour", "Bulk 4–6 h, cold retard overnight", "Dutch oven 240–250 °C, 40–45 min"],
     name: 'Sourdough loaf', piece: 'Loaves', weight: 'Weight each', rt1: 'Bulk (RT)', rt2: 'Final proof',
@@ -74,6 +81,7 @@ export const STYLES = {
 // Pizza ovens. Temperatures are the stone (floor) temperature measured with an IR thermometer.
 export const OVENS = {
   gas: {
+    preheat: 0.5,
     name: 'Gas pizza oven (up to 500 °C)', hint: 'For example an Ooni Koda or a Gozney Roccbox or Dome.', max: 500,
     presets: { neapolitan: { ovenTemp: 450, bakeSeconds: 75 }, contemporary: { ovenTemp: 440, bakeSeconds: 85 } },
     tips: [
@@ -85,16 +93,19 @@ export const OVENS = {
     ],
   },
   wood: {
+    preheat: 0.75,
     name: 'Wood or pellet pizza oven (up to 500 °C)', max: 520,
     presets: { neapolitan: { ovenTemp: 470, bakeSeconds: 70 }, contemporary: { ovenTemp: 450, bakeSeconds: 80 } },
     tips: [['Fire', 'Keep a live flame rolling over the dome. Launch on a floor at about 430–450 °C, then dome the pizza for a few seconds to set the spots.']],
   },
   electric: {
+    preheat: 0.5,
     name: 'Electric pizza oven (up to 400–450 °C)', max: 460,
     presets: { neapolitan: { ovenTemp: 400, bakeSeconds: 100 }, contemporary: { ovenTemp: 400, bakeSeconds: 110 } },
     tips: [['Top element', 'Set the top element to maximum and the stone a little lower. The top heat does the leoparding.']],
   },
   home: {
+    preheat: 0.75,
     name: 'Home oven with steel or stone (up to 300 °C)', max: 320,
     presets: { neapolitan: { ovenTemp: 290, bakeSeconds: 300 }, contemporary: { ovenTemp: 290, bakeSeconds: 330 } },
     tips: [['Steel and grill', 'Preheat a baking steel on the top rack for 45 min, then finish under the grill (broiler) for the last minute to get some spotting.']],

@@ -17,6 +17,17 @@ export function detectLang(list = []) {
   return 'en';
 }
 
+// Texts are written in °C. When the user picks °F, temperatures inside them are converted on
+// the way out: "430–485 °C" → "810–910 °F". `coarse` rounds oven temperatures written into a
+// text to 10 °F; values the user set (placeholders) are converted exactly.
+let tempUnit = () => 'C';
+export function setTempUnit(get) { tempUnit = get; }
+const TEMPS = /(\d+(?:\.\d+)?)(?:(\s?[–〜-]\s?)(\d+(?:\.\d+)?))?(\s?)°C/g;
+export function toFahrenheitText(s, coarse = false) {
+  const f = v => { const x = v * 9 / 5 + 32; return coarse && v >= 100 ? Math.round(x / 10) * 10 : Math.round(x); };
+  return s.replace(TEMPS, (m, a, dash, b, gap) => `${f(+a)}${b ? `${dash}${f(+b)}` : ''}${gap}°F`);
+}
+
 const fill = (s, p) => p ? s.replace(/\{(\w+)\}/g, (m, k) => (p[k] ?? m)) : s;
 
 /**
@@ -27,7 +38,9 @@ export function t(m, p) {
   if (m == null) return '';
   if (typeof m === 'object') return t(m.k, m.p);
   const d = DICTS[lang];
-  return fill((d && d[m]) || m, p);
+  const s = (d && d[m]) || m;
+  if (tempUnit() !== 'F' || !s.includes('°C')) return fill(s, p);
+  return toFahrenheitText(fill(toFahrenheitText(s, true), p));
 }
 
 /** Message object helper for pure modules: keeps text translatable without importing locales. */

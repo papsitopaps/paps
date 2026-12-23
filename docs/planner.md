@@ -31,4 +31,6 @@ Enter **when you can start** (now, by default) and **when you want to bake**. Pr
 - for pizza, the leoparding score
 - a clock-time timeline, with steps that fall between 23:00 and 07:00 flagged
 
+The timeline and bake mode also show when to shape the dough and preheat the oven. Preheating takes the last 30 min (gas or electric pizza oven) or 45 min (wood or home oven) of the final stage, so the total time stays the same. In a single room-temperature rise, the dough is shaped for about the last 60% of the time, 6 h at most.
+
 **Use this plan** copies the hours into the calculator and turns cold fermentation on or off to match.

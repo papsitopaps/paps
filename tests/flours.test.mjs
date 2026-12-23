@@ -43,3 +43,10 @@ test('starter status follows its feedings', () => {
   for (let i = 0; i < 70; i++) st = feedStarter(st, { at: t0 + i });
   assert.equal(st.feedings.length, 60);
 });
+
+test('wholemeal, durum and rye are not rated by protein alone', () => {
+  for (const [id, max] of [['g-ww', 220], ['g-semola', 220], ['g-rye', 150]]) {
+    const s = strengthOf(flourById(id));
+    assert.ok(s.estimated && s.W <= max, `${id} ≈ W ${s.W}`);
+  }
+});

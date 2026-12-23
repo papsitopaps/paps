@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { timeSteps, completeStep, currentStep, buildIcs, countdown, waterFor } from '../web/bakemode.js';
+import { timeSteps, completeStep, currentStep, buildIcs, countdown, waterFor, doughStages, waterWarning } from '../web/bakemode.js';
 import { yeastRate, freshYeastPct, fermentationUnits, computeDough, hoursForYeast } from '../web/engine.js';
 
 const H = 3600e3;
@@ -67,4 +67,28 @@ test('yeast amounts stay in the range home pizza makers use', () => {
   // reference point is unchanged
   assert.equal(freshYeastPct({ hydration: 60, salt: 3, hours: 8, temp: 20 }).toFixed(3), '0.497');
   assert.ok(Math.abs(hoursForYeast({ hydration: 60, salt: 3, cyPct: 0.497, temp: 20 }) - 8) < 0.01);
+});
+
+test('dough stages add shaping and preheating without changing the total time', () => {
+  const kinds = x => doughStages(x).map(g => [g.kind, g.hours]);
+  // Neapolitan, 8 h at room temperature, gas oven
+  assert.deepEqual(kinds({ rt1: 8, shapeFirst: true, preheat: 0.5 }), [['mix', 3], ['shapeRest', 4.5], ['preheat', 0.5], ['bake', 0]]);
+  // Neapolitan with the fridge: balls go into the fridge. Contemporary: balls after it.
+  assert.deepEqual(kinds({ rt1: 2, ct: 24, rt2: 4, shapeFirst: true, preheat: 0.5 }), [['mix', 2], ['shapeChill', 24], ['last', 3.5], ['preheat', 0.5], ['bake', 0]]);
+  assert.deepEqual(kinds({ rt1: 2, ct: 24, rt2: 4, preheat: 0.5 }), [['mix', 2], ['chill', 24], ['shapeLast', 3.5], ['preheat', 0.5], ['bake', 0]]);
+  // Too short to split: preheat with the last stage.
+  assert.equal(doughStages({ rt1: 3, rt2: 0.5, preheat: 0.75 })[1].preheat, true);
+  for (const rt1 of [1, 1.5, 2, 3, 5, 8, 24, 72]) for (const ct of [0, 12, 48]) for (const rt2 of [0, 0.5, 1, 4]) for (const preheat of [0.5, 0.75]) for (const shapeFirst of [true, false]) {
+    const st = doughStages({ rt1, ct, rt2, preheat, shapeFirst });
+    assert.equal(st.reduce((a, g) => a + g.hours, 0), rt1 + ct + rt2);
+    assert.ok(st.slice(0, -1).every(g => g.hours > 0));
+    assert.ok(st.some(g => g.kind === 'preheat' || g.preheat));
+    assert.ok(rt1 + ct + rt2 <= 1 || st.some(g => g.kind.startsWith('shape')));
+  }
+});
+
+test('water warnings', () => {
+  assert.match(waterWarning(48), /harm yeast/);
+  assert.match(waterWarning(-3), /ice water/);
+  assert.equal(waterWarning(28), null);
 });

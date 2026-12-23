@@ -25,7 +25,7 @@ How the numbers are worked out is in [`docs/formulas.md`](docs/formulas.md) and 
 - **Leaveners:** fresh, active dry and instant yeast, plus firm and liquid sourdough with adjustable starter hydration.
   - Levain can be set automatically or by hand, and then shows the hours it supports.
 - **Pre-ferments and old dough:** poolish, biga, and old dough in or out.
-- **Bake mode:** start a bake and get a step-by-step screen with a live countdown, an ingredient checklist, and steps that re-time when you tap Done. **Add to calendar** exports every step with an alert (`.ics`), so you are reminded even with the app closed. The screen stays on while baking.
+- **Bake mode:** start a bake and get a step-by-step screen with a live countdown, an ingredient checklist, and steps for shaping and preheating, which re-time when you tap Done. **Add to calendar** exports every step with an alert (`.ics`), so you are reminded even with the app closed. The screen stays on while baking.
 - **Water temperature:** each style has a target dough temperature, and the recipe shows the water temperature to hit it for your room and mixer (by hand, stand or spiral).
 - **Bake planner:** enter when you can start and when you want to bake. Prozimi suggests plans that fit (long cold ferment, room temperature only, or rushed). Each shows the time split, yeast amount, leoparding score and a clock-time timeline with night steps flagged. One tap applies a plan. See [`docs/planner.md`](docs/planner.md).
 - **Sourdough lab:** levain build (ratio, hydration, time to peak), bulk fermentation estimate with aliquot-jar target, and starter hydration converter.
@@ -35,7 +35,8 @@ How the numbers are worked out is in [`docs/formulas.md`](docs/formulas.md) and 
 - **Made for high-temperature pizza ovens:** the default is a gas pizza oven reaching about 500 °C (such as an Ooni Koda or a Gozney Roccbox or Dome). Wood or pellet, electric and home-oven presets are also available. Each preset sets the stone temperature, bake time and technique tips.
 - **Leoparding coach:** scores Neapolitan and Contemporary recipes and bake setups for leopard spotting, lists the biggest fixes, and adds technique tips. See [`docs/leoparding.md`](docs/leoparding.md).
 - **Hydration advisor:** suggests a hydration from your oven temperature, kitchen temperature, flour strength and fermentation time, starting from the AVPN guideline.
-- **Bake log:** saves each bake with its exact recipe, process, notes, ratings, the oven temperature you actually used and a photo. Search past bakes, load one back into the calculator, or export and import them as JSON for backup.
+- **Bake log:** saves each bake with its exact recipe, process, notes, ratings, the oven temperature you actually used and a photo. Search past bakes, or load one back into the calculator.
+- **Backup:** one JSON file with your bakes, saved recipes, starters and own flours (Settings, or the bake log). Importing adds to what is on the device and removes nothing.
 - **Find and import recipes:** search Ooni, Gozney, Reddit, 50 Top Pizza, Instagram and YouTube for the current style, then paste any recipe with grams, ounces, pounds, cups or spoons (in English, Italian, Spanish, Greek or Japanese) to load it into the calculator.
 - **Languages:** English, Greek, Spanish and Japanese, picked from the device language and changeable in Settings.
 - **Display:** light/dark/automatic switch in the top bar, °C/°F, keep screen on, glossary.

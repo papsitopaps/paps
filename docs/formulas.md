@@ -110,7 +110,7 @@ It warns when that differs from your schedule by more than 2.5×.
 
 ## 10. Flour database and starters
 
-- **Strength (W):** the middle of the published range. When a flour has no published W, it is estimated from protein: `W ≈ 25 · protein% − 40`. The blend W and water range are averages weighted by each flour's share, with W rounded to 10.
+- **Strength (W):** the middle of the published range. When a flour has no published W, it is estimated from protein: `W ≈ 25 · protein% − 40`. Wholemeal (200), durum semola (200) and rye (120) have their own estimates, because their protein builds much less gluten than white wheat flour's. The blend W and water range are averages weighted by each flour's share, with W rounded to 10.
 - **Starter status:** from the last feeding, the time to peak uses the levain formula in section 8. Within 1 h of peak it is *at peak*, up to 8 h later *past peak*, after that *hungry*.
 
 ## 11. Units

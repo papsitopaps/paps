@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { KEYS } from './i18n-keys.mjs';
-import { DICTS, t, setLang, detectLang } from '../web/i18n.js';
+import { DICTS, t, setLang, detectLang, setTempUnit } from '../web/i18n.js';
 
 const ph = s => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
 
@@ -29,4 +29,21 @@ test('language detection', () => {
   assert.equal(detectLang(['fr-FR', 'es-MX']), 'es');
   assert.equal(detectLang(['ja']), 'ja');
   assert.equal(detectLang(['de-DE']), 'en');
+});
+
+test('temperatures inside texts follow the °F setting in every language', () => {
+  setTempUnit(() => 'F');
+  try {
+    for (const l of ['en', 'el', 'es', 'ja']) {
+      setLang(l);
+      for (const k of KEYS.keys()) {
+        if (!k.includes('°C') || k.startsWith('By hand')) continue; // mixer friction is a difference, with its own °F text
+        const out = t(k, { t: 450, d: 1 });
+        assert.ok(!out.includes('°C') && out.includes('°F'), `${l}: ${out}`);
+      }
+    }
+    setLang('en');
+    assert.equal(t('Stone 430–485 °C, 60–90 s'), 'Stone 810–910 °F, 60–90 s');
+    assert.equal(t('{t} °C', { t: 450 }), '842 °F'); // the user's own value is exact
+  } finally { setTempUnit(() => 'C'); setLang('en'); }
 });
