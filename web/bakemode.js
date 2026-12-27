@@ -1,6 +1,38 @@
 // Guided bake mode helpers: step timing, calendar export, water temperature. Pure functions.
 
 /**
+ * Break a fermentation into the things a baker does: mix, shape, chill, preheat, bake.
+ * The total time never changes: shaping starts a stage, and preheating takes the end of the last one.
+ * @param rt1,ct,rt2   hours before the fridge, in it, and after it (0 = stage not used)
+ * @param shapeFirst   shape before the fridge (balls, loaves) instead of after it
+ * @param preheat      hours the oven needs
+ * @returns [{ kind, hours, preheat? }]; kind: mix | shapeRest | shapeChill | chill | shapeLast | last | preheat | bake.
+ *          `preheat: true` on a stage means it is too short to split: start the oven with it.
+ */
+export function doughStages({ rt1, ct = 0, rt2 = 0, shapeFirst = false, preheat = 0 }) {
+  const half = h => Math.round(h * 2) / 2;
+  const out = [];
+  if (!ct && !rt2) {
+    // One stage at room temperature: bulk first, then the shaped pieces rest for up to 6 h.
+    const rest = Math.min(rt1, 6, Math.max(0.5, half(rt1 * 0.6)));
+    if (rt1 > rest) out.push({ kind: 'mix', hours: rt1 - rest });
+    out.push({ kind: rt1 > rest ? 'shapeRest' : 'mix', hours: rest });
+  } else {
+    const early = ct > 0 && (shapeFirst || !rt2);
+    out.push({ kind: 'mix', hours: rt1 });
+    if (ct) out.push({ kind: early ? 'shapeChill' : 'chill', hours: ct });
+    if (rt2) out.push({ kind: early ? 'last' : 'shapeLast', hours: rt2 });
+  }
+  if (preheat > 0) {
+    const last = out[out.length - 1];
+    if (last.hours > preheat) { last.hours -= preheat; out.push({ kind: 'preheat', hours: preheat }); }
+    else last.preheat = true;
+  }
+  out.push({ kind: 'bake', hours: 0 });
+  return out;
+}
+
+/**
  * Lay out steps one after another from `startMs`.
  * @param steps [{ label, hours, bake? }]
  * @returns the same steps with `start` (ms) added
@@ -57,6 +89,10 @@ export function countdown(targetMs, nowMs) {
 }
 
 // ---------- Water temperature ----------
+/** Warning (message key) for water that is too cold to get from a tap, or hot enough to harm yeast. */
+export const waterWarning = w => (w < 2 ? 'That is colder than tap water: chill the flour or use ice water.'
+  : w > 40 ? 'Water this hot can harm yeast: warm the room or the flour instead.' : null);
+
 // Mixer heat added during kneading (°C), used for the desired-dough-temperature rule.
 export const MIXERS = { hand: 1, stand: 6, spiral: 11 };
 

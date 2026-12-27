@@ -9,13 +9,14 @@ import { recommendPlans, atNight } from './planner.js';
 import { LIBRARY } from './recipes.js';
 import { toOz, fromOz, ozText, volume, kindFor } from './units.js';
 import { BASE, STYLES, OVENS, DEFAULT_SETTINGS, rebalanceFlours, normalizeFlours, sizeFor, weightFor, inchesOf } from './presets.js';
-import { t, setLang, getLang, detectLang, LANGS } from './i18n.js';
+import { t, setLang, setTempUnit, getLang, detectLang, LANGS } from './i18n.js';
 import { parseRecipe, searchLinks } from './importer.js';
-import { timeSteps, completeStep, currentStep, buildIcs, countdown, waterFor, MIXERS } from './bakemode.js';
+import { timeSteps, completeStep, currentStep, buildIcs, countdown, waterFor, waterWarning, doughStages, MIXERS } from './bakemode.js';
+import { makeBackup, readBackup, mergeBackup } from './backup.js';
 import { FLOURS, STYLE_FLOUR, flourById, strengthOf, blendInfo, newStarter, feedStarter, peakOf, starterStatus } from './flours.js';
 
 const APP = 'Prozimi';
-const VERSION = '1.2';
+const VERSION = '1.3';
 const STORE_KEY = 'prozimi:v1';
 const SAVED_KEY = 'prozimi:saved:v1';
 // Data saved before the app was renamed is moved to the new keys once.
@@ -37,6 +38,7 @@ state.settings = { ...DEFAULT_SETTINGS, ...state.settings };
 if (!OVENS[state.settings.oven]) state.settings.oven = 'gas';
 if (!LANGS[state.settings.lang]) state.settings.lang = detectLang(navigator.languages || [navigator.language]);
 setLang(state.settings.lang);
+setTempUnit(() => state.settings.unit);
 for (const k of Object.keys(STYLES)) {
   state.recipes[k] = { ...freshRecipe(k), ...(state.recipes[k] || {}) };
   state.recipes[k].flours = normalizeFlours(state.recipes[k].flours, state.settings.floursCount);
@@ -130,6 +132,13 @@ const toDisp = c => S().unit === 'F' ? cToF(c) : c;
 const fromDisp = v => S().unit === 'F' ? fToC(v) : v;
 const tempStr = c => `${Math.round(toDisp(c))}${tUnit()}`;
 const fmtHours = h => t('{n} h', { n: h >= 10 ? Math.round(h) : round(h, 1) });
+// Durations in schedules, to 5 minutes: "45 min", "1 h 45 min", "24 h".
+const fmtStep = h => {
+  const min = Math.max(5, Math.round(h * 12) * 5), rest = min % 60;
+  if (!rest || min >= 600) return fmtHours(h);
+  const m = t('{n} min', { n: rest });
+  return min < 60 ? m : `${t('{n} h', { n: Math.floor(min / 60) })} ${m}`;
+};
 const fmtSec = s => t('{n} s', { n: s });
 const fmtDate = ms => new Date(ms).toLocaleString(getLang(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const fmtWhen = d => d.toLocaleString(getLang(), { weekday: 'short', hour: '2-digit', minute: '2-digit' });
@@ -138,6 +147,7 @@ const ICON = {
   book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10a4 4 0 0 1 4 4v12H8a3 3 0 0 1-3-3V4z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>',
   menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>',
   back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   minus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>',
   flame: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-4 2.5-5 .3 1.6 1.2 2.6 2.5 3 0-3-1-5.5 0-8z"/></svg>',
@@ -211,7 +221,7 @@ function fieldDefs() {
   out.push({ sub: t('Leavening') }, { yeast: true });
   if (!lv.sourdough) {
     out.push({ toggle: 'yeastManual', label: t('Set yeast by hand') });
-    if (r.yeastManual) out.push({ key: 'yeastPct', label: t('Yeast · % of flour ({type})', { type: lv.short }), step: 0.05, min: 0.01, max: 5, fmt: v => `${round(v, 2)}%` });
+    if (r.yeastManual) out.push({ key: 'yeastPct', label: t('Yeast · % of flour ({type})', { type: t(lv.label) }), step: 0.05, min: 0.01, max: 5, fmt: v => `${round(v, 2)}%` });
   }
   if (lv.sourdough) {
     out.push({ starterPick: true });
@@ -231,7 +241,7 @@ function fieldDefs() {
   }
   if (s.poolish) out.push({ sub: t('Poolish') }, { key: 'poolishPct', label: t('Flour in poolish'), step: 5, min: 5, max: 100, fmt: v => `${v}%` }, { key: 'poolishHours', label: t('Poolish time'), step: 1, min: 2, max: 24, fmt: hrs });
   else if (s.biga) {
-    const by = lv.sourdough ? 'CY' : lv.short;
+    const by = t(lv.sourdough ? LEAVENERS.CY.label : lv.label);
     out.push({ sub: t('Biga') }, { key: 'bigaPct', label: t('Flour in biga'), step: 5, min: 5, max: 100, fmt: v => `${v}%` }, { key: 'bigaHydration', label: t('Biga water'), step: 1, min: 40, max: 65, fmt: v => `${v}%` },
       { key: 'bigaYeastPct', label: t('Biga yeast · % of its flour ({type})', { type: by }), step: 0.05, min: 0.01, max: 3, fmt: v => `${round(v, 2)}%`, auto: () => round(lv.sourdough ? 1 : lv.factor, 2) },
       { key: 'bigaHours', label: t('Biga time'), step: 1, min: 6, max: 72, fmt: hrs }, temp('bigaTemp', t('Biga temp'), 1, 25));
@@ -270,8 +280,8 @@ function renderCalc() {
     if (d.sub) { groups.push({ title: d.sub, html: [] }); continue; }
     const g = groups[groups.length - 1];
     if (d.yeast) g.html.push(`<div class="tile wide"><span class="label" id="lbl-yeast">${tx('Type')}</span>
-      <div class="seg" role="group" aria-labelledby="lbl-yeast">${Object.values(LEAVENERS).map(l =>
-        `<button type="button" data-yeast="${l.short}" aria-pressed="${r.yeastType === l.short}" title="${tx(l.label)}">${l.short}</button>`).join('')}</div>
+      <div class="seg yeast" role="group" aria-labelledby="lbl-yeast">${Object.values(LEAVENERS).map(l =>
+        `<button type="button" data-yeast="${l.short}" aria-pressed="${r.yeastType === l.short}" title="${tx(l.label)}">${tx(l.name)}</button>`).join('')}</div>
       <span class="hint">${tx(LEAVENERS[r.yeastType].label)}</span></div>`);
     else if (d.toggle) g.html.push(`<label class="tile wide switch-row"><span>${esc(d.label)}</span>
       <span class="switch"><input type="checkbox" data-rtoggle="${d.toggle}" ${r[d.toggle] ? 'checked' : ''}><span></span></span></label>`);
@@ -435,7 +445,7 @@ function ingredientRows(out, r, st) {
   else rows.push(['Flour', out.flour, kindFor('Flour', ids[0] || null)]);
   rows.push(['Water', out.water, 'water'], ['Salt', out.salt, 'salt']);
   if (lv.sourdough) rows.push([{ k: 'Levain ({v}%)', p: { v: round(out.levain.pct, 1) } }, out.levain.mass, 'levain']);
-  else rows.push([{ k: 'Yeast · {type}', p: { type: lv.short } }, out.yeast, lv.short === 'CY' ? null : lv.short]);
+  else rows.push([lv.label, out.yeast, lv.short === 'CY' ? null : lv.short]);
   if (out.fat > 0) rows.push([st.fatLabel || 'Fat', out.fat, 'oil']);
   if (out.sugar > 0) rows.push(['Sugar', out.sugar, 'sugar']);
   if (out.oldDough) rows.push(['Old dough', out.oldDough.mass, null]);
@@ -467,7 +477,7 @@ function renderResults() {
       : (p.kind === 'poolish' ? t('Poolish · make first, {h} ahead', { h: fmtHours(p.hours) }) : t('Biga · make first, {h} ahead', { h: fmtHours(p.hours) }));
     html += `<section class="card"><h3>${esc(head)}</h3><table>
       <tr><td>${tx('Flour')}</td><td>${grams(p.flour)}</td></tr><tr><td>${tx('Water')}</td><td>${grams(p.water)}</td></tr>
-      <tr><td>${esc(t('Yeast ({type}, {pct}%)', { type: p.yeastType, pct: num2(p.yeastPct) }))}</td><td>${grams(p.yeast)}</td></tr><tr><td>${tx('Total')}</td><td>${grams(p.total)}</td></tr></table>
+      <tr><td>${esc(t('Yeast ({type}, {pct}%)', { type: t(LEAVENERS[p.yeastType].label), pct: num2(p.yeastPct) }))}</td><td>${grams(p.yeast)}</td></tr><tr><td>${tx('Total')}</td><td>${grams(p.total)}</td></tr></table>
       <p class="note">${tx('Mix all of it into the main dough.')}</p></section>`;
   }
   if (out.levain) {
@@ -492,6 +502,20 @@ function renderResults() {
   if (r.method) html += `<section class="card method"><h3>${tx('Method')}${r.recipeName ? ` · ${tx(r.recipeName)}` : ''}</h3><ol>${r.method.map(m => `<li>${tx(m)}</li>`).join('')}</ol>
     ${r.source ? `<p class="note">${tx(r.source)}</p>` : ''}<button class="btn" data-act="clear-method">${tx('Hide method')}</button></section>`;
   $('#results').innerHTML = html;
+  renderPeek(out);
+}
+// Phones: the settings push the recipe far down, so keep its amounts in a bar at the bottom
+// until the recipe itself comes into view.
+const peekObserver = 'IntersectionObserver' in window && new IntersectionObserver(([e]) => {
+  document.body.classList.toggle('peeking', view === 'calc' && !e.isIntersecting && e.boundingClientRect.top > 0);
+}, { rootMargin: '0px 0px -72px 0px' });
+function renderPeek(out) {
+  const lv = LEAVENERS[R().yeastType];
+  const items = [['Flour', out.flour], ['Water', out.water], ['Salt', out.salt], lv.sourdough ? ['Levain', out.levain.mass] : ['Yeast', out.yeast]];
+  if (out.preferment) items.unshift([out.preferment.kind === 'poolish' ? 'Poolish' : 'Biga', out.preferment.total]);
+  $('#peek').innerHTML = `${items.map(([k, g]) => `<span><small>${tx(k)}</small><b>${esc(!metric() && g < 14 ? gramsOnly(g) : grams(g))}</b></span>`).join('')}<i aria-hidden="true">${ICON.down}</i><span class="sr">${tx('Go to the full recipe')}</span>`;
+  if (!peekObserver) return;
+  peekObserver.disconnect(); peekObserver.observe($('#results .hero'));
 }
 
 // Water temperature to reach the target dough temperature (desired-dough-temperature rule).
@@ -500,14 +524,16 @@ function waterNeeded(out, r = R()) {
 }
 function waterRowHTML(out, r = R()) {
   const w = waterNeeded(out, r);
-  const note = w < 2 ? `<p class="warn">${tx('That is colder than tap water: chill the flour or use ice water.')}</p>`
-    : w > 40 ? `<p class="warn">${tx('Water this hot can harm yeast: warm the room or the flour instead.')}</p>` : '';
+  const warning = waterWarning(w);
+  const note = warning ? `<p class="warn">${tx(warning)}</p>` : '';
   return `<tr><td>${esc(t('Water temperature for {t} dough ({mixer})', { t: tempStr(r.ddt ?? 23), mixer: t(MIXER_NAMES[S().mixer] || MIXER_NAMES.hand) }))}</td><td>${tempStr(Math.max(0, w))}</td></tr>${note ? `<tr><td colspan="2">${note}</td></tr>` : ''}`;
 }
 const MIXER_NAMES = { hand: 'by hand', stand: 'stand mixer', spiral: 'spiral mixer' };
 
 // ---------- Schedule & bake planner ----------
 const PL = () => (state.planner ||= { bakeAt: null, startAt: null });
+// Pan pizza and bread bake in a home oven; Neapolitan and Contemporary in the oven from Settings.
+const preheatHours = (st, s) => (st.pizza ? OVENS[s.oven] || OVENS.gas : OVENS.home).preheat;
 // Steps: [label (already translated), hours, isBake]
 function scheduleSteps(out, r = R(), st = ST(), s = S()) {
   const steps = [];
@@ -520,11 +546,22 @@ function scheduleSteps(out, r = R(), st = ST(), s = S()) {
       : (pf.temp != null ? t('Mix biga (keep at {t})', keep) : t('Mix biga'));
     steps.push([label, pf.hours]);
   }
-  steps.push([t('Mix dough · {stage}', { stage: t(st.rt1) }), r.rt1Hours]);
-  if (coldOn(st, s) && r.ctHours > 0) steps.push([t('Into the fridge'), r.ctHours]);
   const x = calcInput(r, st, s);
-  if (x.rt2Hours > 0) steps.push([t(st.rt2), x.rt2Hours]);
-  steps.push([t('Bake'), 0, true]);
+  const shape = t(st.shape);
+  const label = {
+    mix: () => t('Mix dough · {stage}', { stage: t(st.rt1) }),
+    shapeRest: () => t('{shape} · rest at room temperature', { shape }),
+    chill: () => t('Into the fridge'),
+    shapeChill: () => t('{shape}, then into the fridge', { shape }),
+    last: () => t(st.rt2),
+    shapeLast: () => t('{shape} · {stage}', { shape, stage: t(st.rt2) }),
+    preheat: () => t('Preheat the oven'),
+    bake: () => t('Bake'),
+  };
+  for (const g of doughStages({ rt1: r.rt1Hours, ct: coldOn(st, s) ? r.ctHours : 0, rt2: x.rt2Hours, shapeFirst: !!st.shapeFirst, preheat: preheatHours(st, s) })) {
+    const name = label[g.kind]();
+    steps.push([g.preheat ? t('{stage} · preheat the oven now', { stage: name }) : name, g.hours, g.kind === 'bake']);
+  }
   return steps;
 }
 function timelineHTML(steps, startMs) {
@@ -533,7 +570,7 @@ function timelineHTML(steps, startMs) {
     const night = at && !isBake && atNight(at);
     const cell = at ? `<span class="when">${fmtWhen(at)}</span>` : '<span class="when"></span>';
     if (at) at = new Date(at.getTime() + h * 3600e3);
-    return `<li${night ? ' class="night"' : ''}>${cell}<span>${esc(name)}${h ? ` <span class="muted">${fmtHours(h)}</span>` : ''}${night ? ` <span class="night-tag">${tx('at night')}</span>` : ''}</span></li>`;
+    return `<li${night ? ' class="night"' : ''}>${cell}<span>${esc(name)}${h ? ` <span class="muted">${fmtStep(h)}</span>` : ''}${night ? ` <span class="night-tag">${tx('at night')}</span>` : ''}</span></li>`;
   }).join('')}</ol>`;
 }
 function planVariant(plan) {
@@ -581,7 +618,7 @@ function plannerHTML(out) {
   const lv = LEAVENERS[r.yeastType];
   const cards = plans.map((p, i) => {
     const v = planVariant(p);
-    const amount = lv.sourdough ? t('{g} levain', { g: grams(v.out.levain.mass) }) : `${grams(v.out.yeast)} ${lv.short}`;
+    const amount = lv.sourdough ? t('{g} levain', { g: grams(v.out.levain.mass) }) : `${t(lv.label)}: ${grams(v.out.yeast)}`;
     const rep = leopardFor(v.r, st, v.s);
     const inUse = r.rt1Hours === p.rt1Hours && (r.ctHours === p.ctHours || (!coldOn() && p.ctHours === 0)) && (calcInput().rt2Hours === p.rt2Hours) && coldOn() === (st.forceCold || p.ctHours > 0);
     const steps = scheduleSteps(v.out, v.r, st, v.s);
@@ -697,6 +734,7 @@ function renderTabs() {
 }
 
 async function render() {
+  if (view !== 'calc') { peekObserver && peekObserver.disconnect(); document.body.classList.remove('peeking'); }
   renderChrome();
   renderTabs();
   if (view === 'calc') { $('#page-title').textContent = ''; renderCalc(); return; }
@@ -730,6 +768,9 @@ const PAGES = {
     <div class="row"><span>${tx('Weights')}<small>${tx('Cups are approximate: weigh flour when you can.')}</small></span><div class="seg small">${[['g', 'g'], ['oz', 'oz'], ['cups', t('cups')]].map(([u, l]) => `<button data-wunit="${u}" aria-pressed="${(S().weightUnit || 'g') === u}">${esc(l)}</button>`).join('')}</div></div>
     <div class="row"><span>${tx('Temperature')}</span><div class="seg small">${['C', 'F'].map(u => `<button data-unit="${u}" aria-pressed="${S().unit === u}">°${u}</button>`).join('')}</div></div>
     </div>
+    <h3>${tx('Backup')}</h3>
+    <p class="note">${tx('Everything is stored only in this browser. Export saves your bakes, saved recipes, starters and own flours in one file. Import adds them back, here or on another device, without removing anything.')}</p>
+    <div class="btns">${backupTools()}</div>
     <p class="note">${tx('Light and dark mode: use the button at the top of the screen.')}</p>
     <p><button class="btn danger" data-act="reset">${esc(t('Reset {style} to defaults', { style: t(ST().name) }))}</button></p>`,
 
@@ -753,7 +794,7 @@ const PAGES = {
       <div class="row"><label for="tw-t">${tx('Target dough temp')} (${tUnit()})</label><input type="number" id="tw-t" value="${Math.round(toDisp(24))}"></div>
       <div class="row"><label for="tw-r">${tx('Room')} (${tUnit()})</label><input type="number" id="tw-r" value="${Math.round(toDisp(22))}"></div>
       <div class="row"><label for="tw-f">${tx('Flour')} (${tUnit()})</label><input type="number" id="tw-f" value="${Math.round(toDisp(22))}"></div>
-      <div class="row"><label for="tw-x">${tx('Mixer friction')} (${tUnit()})<small>${tx('By hand ≈ 1 °C · stand mixer ≈ 5–10 °C · spiral ≈ 10–14 °C')}</small></label><input type="number" id="tw-x" value="${S().unit === 'F' ? 2 : 1}"></div>
+      <div class="row"><label for="tw-x">${tx('Mixer friction')} (${tUnit()})<small>${S().unit === 'F' ? tx('By hand ≈ 2 °F · stand mixer ≈ 9–18 °F · spiral ≈ 18–25 °F') : tx('By hand ≈ 1 °C · stand mixer ≈ 5–10 °C · spiral ≈ 10–14 °C')}</small></label><input type="number" id="tw-x" value="${S().unit === 'F' ? 2 : 1}"></div>
       <div class="row"><span>${tx('Water at')}</span><span class="tool-out" id="tw-out"></span></div>
     </div>`,
 
@@ -899,7 +940,7 @@ function startBake() {
     steps: timeSteps(steps, start), checks: {},
     rows: ingredientRows(out, R(), ST()).map(x => ({ name: t(x.name), g: x.g, kind: x.kind })),
     pre: out.preferment ? prefermentLine(out.preferment) : null,
-    water: tempStr(Math.max(0, waterNeeded(out))), ddt: tempStr(R().ddt ?? 23),
+    water: tempStr(Math.max(0, waterNeeded(out))), waterWarning: waterWarning(waterNeeded(out)), ddt: tempStr(R().ddt ?? 23),
   };
   persist(); scheduleNotifications();
 }
@@ -926,9 +967,9 @@ function bakePageHTML() {
         : `<button class="btn primary" data-act="bake-next">${step.bake ? tx('Done') : tx('Done, next step')}</button>`}</div></section>`;
   }
   const list = `<ol class="timeline timed bm-list">${ss.steps.map((s, i) => `<li class="${s.done ? 'done' : i === cur ? 'now' : ''}${!s.done && atNight(new Date(s.start)) && !s.bake ? ' night' : ''}">
-      <span class="when">${fmtWhen(new Date(s.start))}</span><span>${s.done ? '✓ ' : ''}${esc(s.label)}${s.hours ? ` <span class="muted">${fmtHours(s.hours)}</span>` : ''}</span></li>`).join('')}</ol>`;
+      <span class="when">${fmtWhen(new Date(s.start))}</span><span>${s.done ? '✓ ' : ''}${esc(s.label)}${s.hours ? ` <span class="muted">${fmtStep(s.hours)}</span>` : ''}</span></li>`).join('')}</ol>`;
   const checks = `<ul class="checklist">${ss.rows.map((x, i) => `<li><label><input type="checkbox" data-check="${i}" ${ss.checks[i] ? 'checked' : ''}><span>${esc(x.name)}</span><b>${typeof x.g === 'number' ? amountHTML(x.g, x.kind) : esc(x.g)}</b></label></li>`).join('')}</ul>
-    <p class="note">${esc(t('Use water at {w} to reach {t} dough.', { w: ss.water, t: ss.ddt }))}${ss.pre ? ` ${esc(ss.pre)}` : ''}</p>`;
+    <p class="note">${esc(t('Use water at {w} to reach {t} dough.', { w: ss.water, t: ss.ddt }))}${ss.pre ? ` ${esc(ss.pre)}` : ''}</p>${ss.waterWarning ? `<p class="warn">${tx(ss.waterWarning)}</p>` : ''}`;
   return `${hero}
     <section class="card"><h3>${tx('Steps')}</h3>${list}
       <div class="btns"><button class="btn" data-act="bake-ics">${tx('Add to calendar')}</button><button class="btn" data-act="bake-notify">${tx('Remind me while the app is open')}</button></div>
@@ -1060,7 +1101,7 @@ function recipeFacts(b) {
   if (st.rt2 && (!st.rt2OnlyWithCold || cold) && r.rt2Hours) facts.push([t(st.rt2), fmtHours(r.rt2Hours)]);
   if (s.poolish) facts.push([t('Poolish'), t('{pct}% of flour, {h}', { pct: r.poolishPct, h: fmtHours(r.poolishHours) })]);
   else if (s.biga) facts.push([t('Biga'), t('{pct}% of flour at {hyd}% water, {time}', { pct: r.bigaPct, hyd: r.bigaHydration, time: at(r.bigaHours ?? 16, r.bigaTemp ?? 18) })]);
-  if (r.yeastManual && !lv.sourdough) facts.push([t('Yeast (set by hand)'), `${r.yeastPct}% ${lv.short}`]);
+  if (r.yeastManual && !lv.sourdough) facts.push([t('Yeast (set by hand)'), `${r.yeastPct}% · ${t(lv.label)}`]);
   if (r.recipeName) facts.unshift([t('Recipe'), t(r.recipeName)]);
   const flour1 = s.floursCount > 1 ? null : flourById((r.flourIds || [])[0], state.myFlours);
   if (flour1) facts.push([t('Flour'), t(flour1.name)]);
@@ -1078,8 +1119,7 @@ const LOG_PAGES = {
     const list = q ? all.filter(b => `${b.name} ${t(b.styleName)} ${b.notes}`.toLowerCase().includes(q)) : all;
     const tools = `<div class="log-tools">
       <input type="search" id="log-q" placeholder="${tx('Search bakes and notes')}" value="${esc(logQuery)}" aria-label="${tx('Search bakes')}">
-      <button class="btn" data-act="export">${tx('Export')}</button>
-      <label class="btn" for="log-import">${tx('Import')}</label><input type="file" id="log-import" accept="application/json,.json" hidden></div>`;
+      ${backupTools()}</div>`;
     if (!all.length) return `${tools}<div class="empty"><p><b>${tx('No bakes yet.')}</b></p><p class="note">${tx('On the calculator, choose Log this bake when you make a dough. Prozimi saves the exact recipe, your notes, ratings and a photo, so you can see later what worked.')}</p>
       <button class="btn primary" data-go="calc">${tx('Go to the calculator')}</button></div>`;
     return `${tools}<p class="note">${esc(t('Bakes saved on this device: {n}', { n: all.length }))}</p>
@@ -1164,15 +1204,38 @@ async function saveLogForm() {
   logId = b.id; logDraft = null; view = 'log-detail'; render(); window.scrollTo(0, 0);
 }
 
-async function exportBakes() {
+// Ask the browser not to clear this site's data on its own. Called when something is saved.
+function keepStorage() { navigator.storage?.persist?.().catch(() => {}); }
+const backupTools = () => `<button class="btn" data-act="export">${tx('Export')}</button>
+      <label class="btn" for="log-import">${tx('Import')}</label><input type="file" id="log-import" accept="application/json,.json" hidden>`;
+const countText = n => t('bakes {bakes}, recipes {recipes}, starters {starters}, flours {flours}', n);
+async function importBackup(data) {
+  const add = readBackup(data);
+  // Small lists first: they matter even if the bakes (with photos) don't fit.
+  const m = mergeBackup({ recipes: savedList(), starters: state.starters, flours: state.myFlours }, add);
+  if (m.added.recipes && !setSaved(m.recipes)) m.added.recipes = 0;
+  state.starters = m.starters; state.myFlours = m.flours; persist();
+  try {
+    const n = await importBakes(add.bakes);
+    const total = { bakes: n, ...m.added };
+    if (Object.values(total).some(Boolean)) keepStorage();
+    toast(Object.values(total).some(Boolean) ? t('Imported: {list}', { list: countText(total) }) : t('Nothing new in that file'));
+  } catch (e) {
+    toast(t('Imported {n} bakes, then stopped: {reason}', { n: e.imported || 0, reason: t(e.message) }));
+  }
+  render();
+}
+async function exportBackup() {
   const all = await listBakes();
-  if (!all.length) { toast(t('No bakes to export yet')); return; }
-  const blob = new Blob([JSON.stringify({ app: 'prozimi', version: 1, exportedAt: Date.now(), bakes: all }, null, 1)], { type: 'application/json' });
+  const data = { bakes: all, recipes: savedList(), starters: state.starters, flours: state.myFlours };
+  const n = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, v.length]));
+  if (!Object.values(n).some(Boolean)) { toast(t('Nothing to export yet')); return; }
+  const blob = new Blob([JSON.stringify(makeBackup(data), null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = `prozimi-bakes-${new Date().toISOString().slice(0, 10)}.json`;
+  a.href = URL.createObjectURL(blob); a.download = `prozimi-backup-${new Date().toISOString().slice(0, 10)}.json`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  toast(t('Bakes exported: {n}', { n: all.length }));
+  toast(t('Exported: {list}', { list: countText(n) }));
 }
 
 // ---------- Tools & lab ----------
@@ -1180,7 +1243,7 @@ const num = id => Number(document.getElementById(id)?.value);
 function updateTools() {
   const from = $('#ty-from').value, g = num('ty-g');
   $('#ty-out').textContent = Object.values(LEAVENERS).filter(l => !l.sourdough && l.short !== from)
-    .map(l => `${grams(convertYeast(g, from, l.short))} ${l.short}`).join(' · ');
+    .map(l => `${t(l.label)}: ${grams(convertYeast(g, from, l.short))}`).join(' · ');
   const shape = $('#tp-shape').value;
   $('#tp-rect').hidden = shape !== 'rect'; $('#tp-round').hidden = shape !== 'round';
   const p = panDough({ shape, length: num('tp-l'), width: num('tp-w'), diameter: num('tp-d'), factor: num('tp-f') });
@@ -1279,6 +1342,7 @@ document.addEventListener('click', async e => {
   if (!el) return;
   if (el.id === 'btn-menu') { menu.hidden = !menu.hidden; el.setAttribute('aria-expanded', String(!menu.hidden)); return; }
   if (el.id === 'btn-theme') { S().theme = THEMES[(THEMES.indexOf(S().theme) + 1) % THEMES.length]; persist(); applyTheme(); toast(themeName(S().theme)); return; }
+  if (el.id === 'peek') { $('#results .hero').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); return; }
   if (el.id === 'brand') { e.preventDefault(); go('calc'); return; }
   if (el.dataset.go) { e.preventDefault(); if (el.dataset.go === 'calc' || el.dataset.go === 'log') logDraft = null; if (el.dataset.go === 'library') findStyle = null; go(el.dataset.go); return; }
   if (el.dataset.style) { state.style = el.dataset.style; persist(); render(); return; }
@@ -1355,7 +1419,7 @@ document.addEventListener('click', async e => {
   else if (act === 'clear-method') { Object.assign(R(), { method: null, source: null, recipeName: null, templateId: null }); persist(); renderResults(); }
   else if (act === 'start-now') { PL().startAt = null; persist(); renderResults(); }
   else if (act === 'log-new') { logDraft = newBakeFromCurrent(); logId = null; go('log-edit'); }
-  else if (act === 'export') exportBakes();
+  else if (act === 'export') exportBackup();
   else if (act === 'photo-remove') { logDraft.photo = null; render(); }
   else if (act === 'bake-edit') { logDraft = structuredClone(await getBake(logId)); go('log-edit'); }
   else if (act === 'bake-use') {
@@ -1401,21 +1465,21 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   if (e.target.id === 'save-form') {
     const name = $('#save-name').value.trim() || t(ST().name);
-    const l = savedList(); l.unshift({ name, style: state.style, at: Date.now(), data: encodeRecipe() }); setSaved(l);
+    const l = savedList(); l.unshift({ name, style: state.style, at: Date.now(), data: encodeRecipe() }); setSaved(l); keepStorage();
     render(); toast(t('Saved “{name}”', { name }));
   } else if (e.target.id === 'log-form') saveLogForm();
   else if (e.target.id === 'flour-form') {
     const p = Number($('#mf-p').value), w = Number($('#mf-w').value);
     const lo = Number($('#mf-w1').value) || 60, hi = Number($('#mf-w2').value) || 70;
     state.myFlours.push({ id: `my-${newId()}`, group: 'My flours', custom: true, name: $('#mf-name').value.trim(), protein: [p, p], W: w ? [w, w] : null, water: [Math.min(lo, hi), Math.max(lo, hi)] });
-    persist(); render(); toast(t('Flour added'));
+    persist(); keepStorage(); render(); toast(t('Flour added'));
   } else if (e.target.id === 'starter-form') {
     const ratio = [Number($('#ns-a').value) || 1, Number($('#ns-b').value) || 0, Number($('#ns-c').value) || 0];
     const stn = newStarter({ id: `st-${newId()}`, name: $('#ns-name').value.trim(), hydration: Number($('#ns-h').value) || 100, ratio });
     state.starters.push(stn);
     // Use it in every style that has no starter chosen yet.
     for (const r of Object.values(state.recipes)) if (!r.starterId) Object.assign(r, { starterId: stn.id, starterHydration: stn.hydration });
-    persist(); render(); toast(t('Starter saved'));
+    persist(); keepStorage(); render(); toast(t('Starter saved'));
   }
 });
 
@@ -1454,14 +1518,9 @@ document.addEventListener('change', async e => {
   if (el.id === 'log-import' && el.files[0]) {
     let data;
     try { data = JSON.parse(await el.files[0].text()); }
-    catch { toast(t('That file is not a Prozimi export. Pick the .json file made by Export bakes.')); el.value = ''; return; }
-    try {
-      const n = await importBakes(Array.isArray(data) ? data : data?.bakes || []);
-      toast(n ? t('Bakes imported: {n}', { n }) : t('No bakes found in that file')); render();
-    } catch (e) {
-      toast(t('Imported {n} bakes, then stopped: {reason}', { n: e.imported || 0, reason: t(e.message) })); render();
-    }
+    catch { toast(t('That file is not a Prozimi backup. Pick the .json file made by Export.')); el.value = ''; return; }
     el.value = '';
+    await importBackup(data);
     return;
   }
   if (el.dataset.setting) {

@@ -4,11 +4,11 @@
 // Every model and constant is explained in docs/formulas.md.
 
 export const LEAVENERS = {
-  CY:  { short: 'CY',  label: 'Fresh yeast',       factor: 1,     sourdough: false },
-  ADY: { short: 'ADY', label: 'Active dry yeast',  factor: 0.4,   sourdough: false },
-  IDY: { short: 'IDY', label: 'Instant dry yeast', factor: 1 / 3, sourdough: false },
-  FSD: { short: 'FSD', label: 'Firm sourdough',    factor: 35,    sourdough: true, hydration: 50 },
-  LSD: { short: 'LSD', label: 'Liquid sourdough',  factor: 40,    sourdough: true, hydration: 100 },
+  CY:  { short: 'CY', name: 'Fresh',  label: 'Fresh yeast',       factor: 1,     sourdough: false },
+  ADY: { short: 'ADY', name: 'Active dry', label: 'Active dry yeast',  factor: 0.4,   sourdough: false },
+  IDY: { short: 'IDY', name: 'Instant dry', label: 'Instant dry yeast', factor: 1 / 3, sourdough: false },
+  FSD: { short: 'FSD', name: 'Firm starter', label: 'Firm sourdough',    factor: 35,    sourdough: true, hydration: 50 },
+  LSD: { short: 'LSD', name: 'Liquid starter', label: 'Liquid sourdough',  factor: 40,    sourdough: true, hydration: 100 },
 };
 
 // Calibration constant for the fresh-yeast model: 60% water, 3% salt, 8 h at 20 °C

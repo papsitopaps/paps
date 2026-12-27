@@ -13,9 +13,9 @@ export const FLOURS = [
   { id: 'g-bread', group: 'Common types', name: 'Bread flour', protein: [12, 14], W: null, water: [65, 80] },
   { id: 'g-t65', group: 'Common types', name: 'French T65 flour', protein: [11, 12], W: null, water: [65, 75] },
   { id: 'g-ap', group: 'Common types', name: 'All-purpose flour', protein: [10, 11.7], W: null, water: [60, 68] },
-  { id: 'g-ww', group: 'Common types', name: 'Wholemeal (whole wheat) flour', protein: [13, 14], W: null, water: [75, 90] },
-  { id: 'g-semola', group: 'Common types', name: 'Semola rimacinata (durum wheat)', protein: [11, 13], W: null, water: [60, 70] },
-  { id: 'g-rye', group: 'Common types', name: 'Rye flour', protein: [8, 11], W: null, water: [75, 90] },
+  { id: 'g-ww', group: 'Common types', name: 'Wholemeal (whole wheat) flour', protein: [13, 14], W: null, estW: 200, water: [75, 90] },
+  { id: 'g-semola', group: 'Common types', name: 'Semola rimacinata (durum wheat)', protein: [11, 13], W: null, estW: 200, water: [60, 70] },
+  { id: 'g-rye', group: 'Common types', name: 'Rye flour', protein: [8, 11], W: null, estW: 120, water: [75, 90] },
   { id: 'b-caputo-pizzeria', group: 'Brands', name: 'Caputo Pizzeria (00, blue)', protein: [12.5, 12.5], W: [260, 270], water: [58, 65] },
   { id: 'b-caputo-cuoco', group: 'Brands', name: 'Caputo Saccorosso / Cuoco (00, red)', protein: [13, 13], W: [300, 320], water: [62, 72] },
   { id: 'b-caputo-nuvola', group: 'Brands', name: 'Caputo Nuvola (0)', protein: [12.5, 12.5], W: [260, 290], water: [62, 75] },
@@ -50,6 +50,7 @@ export const flourById = (id, custom = []) => FLOURS.find(f => f.id === id) || c
 export function strengthOf(f) {
   if (!f) return null;
   if (f.W) return { W: Math.round(mid(f.W)), estimated: false };
+  if (f.estW) return { W: f.estW, estimated: true }; // protein that builds little gluten: bran, durum, rye
   if (f.protein) return { W: Math.round(25 * mid(f.protein) - 40), estimated: true };
   return null;
 }

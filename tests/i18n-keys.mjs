@@ -24,13 +24,14 @@ for (const m of src.matchAll(/\bt[x]?\(\s*(['"])((?:\\.|(?!\1).)*)\1/g)) add(JSO
 // Row names and other keys passed as plain data in app.js
 for (const k of ['Flour', 'Water', 'Salt', 'Fat', 'Sugar', 'Old dough', 'Poolish (all)', 'Biga (all)', 'Levain ({v}%)', 'Yeast · {type}',
   'Oil / fat', 'Fresh yeast', 'Active dry yeast', 'Instant dry yeast', 'Levain', 'Imported recipe', 'Room temp rise', 'Fat / oil',
-  'Storage is full, so the bake was saved without its photo.', 'Storage is full, so the bake was not saved. Export your bakes and delete old ones to make room.', 'Not enough storage to save this bake. Remove the photo, or export your bakes and delete old ones.', 'The bake could not be saved. Try again, or export your bakes as a backup.', 'That file is not an image this browser can read.', 'poolish', 'biga', 'none',
+  'Storage is full, so the bake was saved without its photo.', 'Storage is full, so the bake was not saved. Export your bakes and delete old ones to make room.', 'Not enough storage to save this bake. Remove the photo, or export your bakes and delete old ones.', 'The bake could not be saved. Try again, or export your bakes as a backup.', 'That file is not an image this browser can read.', 'poolish', 'biga', 'none', 'Yeast',
+  'That is colder than tap water: chill the flour or use ice water.', 'Water this hot can harm yeast: warm the room or the flour instead.',
   'Flour 1', 'Flour 2', 'Flour 3', 'by hand', 'stand mixer', 'spiral mixer']) add(k);
 
 // 2. Data modules.
-for (const st of Object.values(STYLES)) { ['name', 'piece', 'weight', 'rt1', 'rt2', 'fatLabel', 'about'].forEach(f => add(st[f])); st.traits.forEach(add); }
+for (const st of Object.values(STYLES)) { ['name', 'piece', 'weight', 'rt1', 'rt2', 'shape', 'fatLabel', 'about'].forEach(f => add(st[f])); st.traits.forEach(add); }
 for (const o of Object.values(OVENS)) { add(o.name); add(o.hint); o.tips.forEach(([a, b]) => { add(a); add(b); }); }
-for (const l of Object.values(LEAVENERS)) add(l.label);
+for (const l of Object.values(LEAVENERS)) { add(l.label); add(l.name); }
 for (const r of LIBRARY) { add(r.name); add(r.summary); add(r.source); r.method.forEach(add); (r.assumed || []).forEach(add); }
 GLOSSARY.forEach(([a, b]) => { add(a); add(b); });
 LEOPARD_TECHNIQUE.forEach(([a, b]) => { add(a); add(b); });
