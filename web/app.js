@@ -12,6 +12,8 @@ import { BASE, STYLES, OVENS, DEFAULT_SETTINGS, rebalanceFlours, normalizeFlours
 import { t, setLang, setTempUnit, getLang, detectLang, LANGS } from './i18n.js';
 import { parseRecipe, searchLinks } from './importer.js';
 import { timeSteps, completeStep, currentStep, buildIcs, countdown, waterFor, waterWarning, doughStages, MIXERS } from './bakemode.js';
+import { art } from './art.js';
+import { stageCards, stageZone } from './guide.js';
 import { makeBackup, readBackup, mergeBackup } from './backup.js';
 import { FLOURS, STYLE_FLOUR, flourById, strengthOf, blendInfo, newStarter, feedStarter, peakOf, starterStatus } from './flours.js';
 
@@ -315,7 +317,8 @@ function renderCalc() {
   }
   const st = ST();
   const intro = `<details class="style-intro" open><summary><h2>${tx(st.name)}</h2></summary><p>${tx(st.about)}</p>
-    <ul class="traits">${st.traits.map(x => `<li>${tx(x)}</li>`).join('')}</ul></details>`;
+    <ul class="traits">${st.traits.map(x => `<li>${tx(x)}</li>`).join('')}</ul>
+    <button type="button" class="btn guide-link" data-go="guide">${tx('Step-by-step guide')}</button></details>`;
   // Half-width cards sit in pairs; a card left without a partner (before a full-width
   // item or at the end of a section) stretches across the row.
   for (const g of groups) {
@@ -534,17 +537,17 @@ const MIXER_NAMES = { hand: 'by hand', stand: 'stand mixer', spiral: 'spiral mix
 const PL = () => (state.planner ||= { bakeAt: null, startAt: null });
 // Pan pizza and bread bake in a home oven; Neapolitan and Contemporary in the oven from Settings.
 const preheatHours = (st, s) => (st.pizza ? OVENS[s.oven] || OVENS.gas : OVENS.home).preheat;
-// Steps: [label (already translated), hours, isBake]
+// Steps: [label (already translated), hours, isBake, stage kind, preheat during this stage]
 function scheduleSteps(out, r = R(), st = ST(), s = S()) {
   const steps = [];
-  if (out.levain) steps.push([t('Build levain'), starterPeakHours({ ratio: [1, 2, 2], temp: r.rtTemp })]);
+  if (out.levain) steps.push([t('Build levain'), starterPeakHours({ ratio: [1, 2, 2], temp: r.rtTemp }), false, 'levain']);
   if (out.preferment) {
     const pf = out.preferment;
     const keep = { t: tempStr(pf.temp) };
     const label = pf.kind === 'poolish'
       ? (pf.temp != null ? t('Mix poolish (keep at {t})', keep) : t('Mix poolish'))
       : (pf.temp != null ? t('Mix biga (keep at {t})', keep) : t('Mix biga'));
-    steps.push([label, pf.hours]);
+    steps.push([label, pf.hours, false, pf.kind]);
   }
   const x = calcInput(r, st, s);
   const shape = t(st.shape);
@@ -560,13 +563,38 @@ function scheduleSteps(out, r = R(), st = ST(), s = S()) {
   };
   for (const g of doughStages({ rt1: r.rt1Hours, ct: coldOn(st, s) ? r.ctHours : 0, rt2: x.rt2Hours, shapeFirst: !!st.shapeFirst, preheat: preheatHours(st, s) })) {
     const name = label[g.kind]();
-    steps.push([g.preheat ? t('{stage} · preheat the oven now', { stage: name }) : name, g.hours, g.kind === 'bake']);
+    steps.push([g.preheat ? t('{stage} · preheat the oven now', { stage: name }) : name, g.hours, g.kind === 'bake', g.kind, !!g.preheat]);
   }
   return steps;
 }
+// The schedule as one bar: how long the dough spends warm, cold and near the oven. The list below
+// it carries the same information as text, so the bar itself is hidden from screen readers.
+function scheduleBar(steps) {
+  const zones = steps.map(([, h, , kind]) => [stageZone(kind), h]);
+  const used = ['prep', 'warm', 'cold', 'oven'].filter(z => zones.some(([k]) => k === z));
+  const name = { prep: t('Levain or pre-ferment'), warm: t('Room temperature'), cold: t('Fridge'), oven: t('Oven') };
+  return `<div class="sbar" aria-hidden="true"><div class="sbar-track">${zones.map(([z, h]) => `<span class="z-${z}" style="flex-grow:${Math.max(0.01, h).toFixed(2)}">${h >= 1 ? `<b>${esc(fmtHours(h))}</b>` : ''}</span>`).join('')}</div>
+    <div class="sbar-key">${used.map(z => `<span class="z-${z}"><i></i>${esc(name[z])}</span>`).join('')}</div></div>`;
+}
+// What the guide needs to know about a recipe; stored with a bake so its pictures keep matching.
+const guideContext = (r = R(), st = ST(), s = S()) => ({ sourdough: !!LEAVENERS[r.yeastType].sourdough, preferment: !!(s.poolish || s.biga), pizza: !!st.pizza, homeOven: s.oven === 'home', ovenTemp: r.ovenTemp, bakeSeconds: r.bakeSeconds });
+function guideCards(style, kind, preheat, ctx) {
+  return [...stageCards(style, kind, ctx), ...(preheat ? stageCards(style, 'preheat', ctx) : [])];
+}
+const guideCardsHTML = cards => `<div class="gcards">${cards.map(c => `<figure class="gcard">${art(c.art)}<figcaption><b>${tx(c.title)}</b><span>${tx(c.text)}</span></figcaption></figure>`).join('')}</div>`;
+function guidePageHTML() {
+  const out = computeDough(calcInput(), S());
+  const steps = scheduleSteps(out), ctx = guideContext();
+  const amounts = `<ul class="gamounts">${ingredientRows(out, R(), ST()).map(x => `<li>${tx(x.name)} <b>${amountHTML(x.g, x.kind)}</b></li>`).join('')}</ul>`;
+  return `<h2 class="gtitle">${esc(t('{style}, step by step', { style: t(ST().name) }))}</h2>
+    <p class="note">${tx('The times and amounts follow your recipe in the calculator.')}</p>${scheduleBar(steps)}
+    ${steps.map(([label, h, , kind, preheat], i) => `<section class="gstage"><h3><span class="gnum z-${stageZone(kind)}">${i + 1}</span><span>${esc(label)}${h ? ` <span class="muted">${fmtStep(h)}</span>` : ''}</span></h3>
+      ${kind === 'mix' ? amounts : ''}${guideCardsHTML(guideCards(state.style, kind, preheat, ctx))}</section>`).join('')}
+    <p>${state.session ? `<button type="button" class="btn primary" data-go="bake">${tx('Open bake in progress')}</button>` : `<button type="button" class="btn primary" data-act="bake-start">${tx('Start bake')}</button>`}</p>`;
+}
 function timelineHTML(steps, startMs) {
   let at = startMs != null ? new Date(startMs) : null;
-  return `<ol class="timeline${at ? ' timed' : ''}">${steps.map(([name, h, isBake]) => {
+  return `${scheduleBar(steps)}<ol class="timeline${at ? ' timed' : ''}">${steps.map(([name, h, isBake]) => {
     const night = at && !isBake && atNight(at);
     const cell = at ? `<span class="when">${fmtWhen(at)}</span>` : '<span class="when"></span>';
     if (at) at = new Date(at.getTime() + h * 3600e3);
@@ -694,7 +722,7 @@ document.addEventListener('pointerup', stopHold);
 document.addEventListener('pointercancel', stopHold);
 
 // ---------- Views ----------
-const pageTitle = v => ({
+const pageTitle = v => ({ guide: t('Step-by-step guide'),
   settings: t('Settings'), tools: t('Tools'), sourdough: t('Sourdough lab'), glossary: t('Glossary'), about: t('About'),
   open: t('Saved recipes'), library: t('Recipe library'), flours: t('Flour library'), shared: t('Share'), help: t('How to use'),
   log: t('Bake log'), 'log-edit': t('Log a bake'), 'log-detail': t('Bake'), bake: t('Bake mode'),
@@ -709,6 +737,7 @@ function renderChrome() {
   $('#btn-menu').setAttribute('aria-label', t('Menu'));
   $('#menu').innerHTML = `${state.session ? `<button data-go="bake"><b>${tx('Bake in progress')}</b></button><hr>` : ''}
     <button data-go="log">${tx('Bake log')}</button>
+    <button data-go="guide">${tx('Step-by-step guide')}</button>
     <button data-go="library">${tx('Recipe library')}</button>
     <button data-go="flours">${tx('Flour library')}</button>
     <button data-go="open">${tx('Saved recipes')} <span class="badge">${savedList().length}</span></button>
@@ -728,7 +757,7 @@ function renderChrome() {
 
 function renderTabs() {
   const tabs = $('#tabs');
-  tabs.hidden = view !== 'calc';
+  tabs.hidden = view !== 'calc' && view !== 'guide';
   tabs.innerHTML = Object.entries(STYLES).map(([k, st]) =>
     `<button role="tab" data-style="${k}" aria-selected="${k === state.style}">${tx(st.name)}</button>`).join('');
 }
@@ -923,6 +952,8 @@ const PAGES = {
       <span class="btns"><button class="btn" data-load="${i}">${tx('Open')}</button><button class="btn danger" data-del="${i}" aria-label="${esc(t('Delete {name}', { name: it.name }))}">${tx('Delete')}</button></span></div>`).join('')}</div>`;
   },
 
+  guide: () => guidePageHTML(),
+
   bake: () => bakePageHTML(),
 
   shared: () => `<p>${tx('Copy this text to share the recipe:')}</p><textarea id="share-text" rows="10" aria-label="${tx('Recipe to share')}"></textarea>`,
@@ -931,13 +962,13 @@ const PAGES = {
 // ---------- Guided bake mode ----------
 function startBake() {
   const out = computeDough(calcInput(), S());
-  const steps = scheduleSteps(out).map(([label, hours, bake]) => ({ label, hours, bake: !!bake }));
+  const steps = scheduleSteps(out).map(([label, hours, bake, kind, preheat]) => ({ label, hours, bake: !!bake, kind, preheat: !!preheat }));
   const total = steps.reduce((a, s) => a + s.hours, 0) * 3600e3;
   const pl = PL();
   const start = pl.bakeAt && pl.bakeAt - total > Date.now() ? pl.bakeAt - total : Date.now();
   state.session = {
     id: newId(), style: state.style, created: Date.now(),
-    steps: timeSteps(steps, start), checks: {},
+    steps: timeSteps(steps, start), checks: {}, guide: guideContext(),
     rows: ingredientRows(out, R(), ST()).map(x => ({ name: t(x.name), g: x.g, kind: x.kind })),
     pre: out.preferment ? prefermentLine(out.preferment) : null,
     water: tempStr(Math.max(0, waterNeeded(out))), waterWarning: waterWarning(waterNeeded(out)), ddt: tempStr(R().ddt ?? 23),
@@ -966,11 +997,14 @@ function bakePageHTML() {
       <div class="actions">${waiting ? `<button class="btn primary" data-act="bake-now">${tx('Start now')}</button>`
         : `<button class="btn primary" data-act="bake-next">${step.bake ? tx('Done') : tx('Done, next step')}</button>`}</div></section>`;
   }
+  // Bakes started before the guide existed have no stage kinds, so they show no pictures.
+  const how = step?.kind ? guideCards(ss.style, step.kind, step.preheat, ss.guide) : [];
   const list = `<ol class="timeline timed bm-list">${ss.steps.map((s, i) => `<li class="${s.done ? 'done' : i === cur ? 'now' : ''}${!s.done && atNight(new Date(s.start)) && !s.bake ? ' night' : ''}">
       <span class="when">${fmtWhen(new Date(s.start))}</span><span>${s.done ? '✓ ' : ''}${esc(s.label)}${s.hours ? ` <span class="muted">${fmtStep(s.hours)}</span>` : ''}</span></li>`).join('')}</ol>`;
   const checks = `<ul class="checklist">${ss.rows.map((x, i) => `<li><label><input type="checkbox" data-check="${i}" ${ss.checks[i] ? 'checked' : ''}><span>${esc(x.name)}</span><b>${typeof x.g === 'number' ? amountHTML(x.g, x.kind) : esc(x.g)}</b></label></li>`).join('')}</ul>
     <p class="note">${esc(t('Use water at {w} to reach {t} dough.', { w: ss.water, t: ss.ddt }))}${ss.pre ? ` ${esc(ss.pre)}` : ''}</p>${ss.waterWarning ? `<p class="warn">${tx(ss.waterWarning)}</p>` : ''}`;
   return `${hero}
+    ${how.length ? `<section class="card"><h3>${tx('How to do this step')}</h3>${guideCardsHTML(how)}</section>` : ''}
     <section class="card"><h3>${tx('Steps')}</h3>${list}
       <div class="btns"><button class="btn" data-act="bake-ics">${tx('Add to calendar')}</button><button class="btn" data-act="bake-notify">${tx('Remind me while the app is open')}</button></div>
       <p class="note">${tx('The calendar reminds you at each step even when Prozimi is closed. Tapping Done re-times the steps after it.')}</p></section>

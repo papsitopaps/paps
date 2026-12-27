@@ -11,6 +11,8 @@ import { STYLES, OVENS, BASE } from '../web/presets.js';
 import { searchLinks } from '../web/importer.js';
 import { FLOURS } from '../web/flours.js';
 
+import { stageCards } from '../web/guide.js';
+
 const keys = new Map(); // key -> placeholder names
 const add = m => {
   if (m == null || m === '') return;
@@ -39,6 +41,11 @@ searchLinks('x', 'y').forEach(l => add(l.name));
 FLOURS.filter(f => f.group === 'Common types').forEach(f => add(f.name));
 ['Common types', 'Brands', 'My flours', 'Not fed yet', 'Rising', 'At peak: use it now', 'Past peak', 'Hungry: feed it'].forEach(add);
 for (const o of Object.values(OVENS)) o.tips.forEach(([a, b]) => { add(a); add(b); });
+
+// Guide cards for every style and stage, on a stone and in a home oven.
+for (const style of Object.keys(STYLES)) for (const kind of ['levain', 'poolish', 'biga', 'mix', 'chill', 'shapeChill', 'shapeRest', 'shapeLast', 'last', 'preheat', 'bake'])
+  for (const homeOven of [false, true]) for (const mix of [{}, { sourdough: true }, { preferment: true }])
+    stageCards(style, kind, { ...mix, homeOven, pizza: !!STYLES[style].pizza, ovenTemp: 450, bakeSeconds: 75 }).forEach(c => { add(c.title); add(c.text); });
 
 // 3. Messages produced at runtime by the pure modules, over a grid of inputs.
 const r0 = { ...BASE, sugar: 0, fat: 0, flours: [{ name: 'A', pct: 100 }] };
