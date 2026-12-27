@@ -205,7 +205,7 @@ function fieldDefs() {
     { key: 'ballWeight2', label: t('{label} · size 2', { label: t(st.weight) }), step: 5, min: 10, max: 20000, weight: true, fmt: wfmt },
   );
   out.push(
-    { key: 'hydration', label: t('Water'), step: 1, min: 40, max: 120, fmt: v => `${v}%`, range: st.range, advisor: !!st.pizza },
+    { key: 'hydration', label: t('Water'), step: 1, min: 40, max: 120, fmt: v => `${v}%`, range: st.range },
     { key: 'salt', label: t('Salt'), step: 0.1, min: 0, max: 5, fmt: v => `${round(v, 1)}%`, range: [1.8, 3.2] },
   );
   if (s.fats || st.forceFat) out.push({ key: 'fat', label: t(st.fatLabel || 'Fat / oil'), step: 0.5, min: 0, max: 20, fmt: v => `${round(v, 1)}%` });
@@ -261,30 +261,31 @@ function valueOf(def) {
   return v;
 }
 
+// Ounce weights show their unit beside the label, like temperatures, so the number fits a narrow card.
+const ounces = d => !!d.weight && !metric();
+const shown = (d, v) => (ounces(d) ? nfmt(v, 2) : d.fmt(v));
 function tileHTML(d) {
   const v = valueOf(d);
-  const unit = d.temp ? `<span class="unit">${tUnit()}</span>` : '';
+  const unit = d.temp ? `<span class="unit">${tUnit()}</span>` : ounces(d) ? ` <span class="unit">${esc(t('{n} oz', { n: '' }).trim())}</span>` : '';
   return `<div class="tile" data-tile="${d.key}">
     <label for="f-${d.key}">${esc(d.label)}${unit}</label>
     <div class="tile-row">
-      <input id="f-${d.key}" class="val" inputmode="decimal" autocomplete="off" value="${esc(d.fmt(v))}" data-key="${d.key}">
+      <input id="f-${d.key}" class="val" inputmode="decimal" autocomplete="off" value="${esc(shown(d, v))}" data-key="${d.key}">
       <div class="steps" data-key="${d.key}">
         <button type="button" data-dir="-1" aria-label="${esc(t('Decrease {label}', { label: d.label }))}">${ICON.minus}</button>
         <button type="button" data-dir="1" aria-label="${esc(t('Increase {label}', { label: d.label }))}">${ICON.plus}</button>
       </div>
-    </div>${d.advisor ? '<div class="advice" id="hyd-advice"></div>' : ''}</div>`;
+    </div></div>`;
 }
 
 function renderCalc() {
-  const r = R();
+  const r = R(), st = ST();
   const groups = [];
   for (const d of fieldDefs()) {
     if (d.sub) { groups.push({ title: d.sub, html: [] }); continue; }
     const g = groups[groups.length - 1];
-    if (d.yeast) g.html.push(`<div class="tile wide"><span class="label" id="lbl-yeast">${tx('Type')}</span>
-      <div class="seg yeast" role="group" aria-labelledby="lbl-yeast">${Object.values(LEAVENERS).map(l =>
-        `<button type="button" data-yeast="${l.short}" aria-pressed="${r.yeastType === l.short}" title="${tx(l.label)}">${tx(l.name)}</button>`).join('')}</div>
-      <span class="hint">${tx(LEAVENERS[r.yeastType].label)}</span></div>`);
+    if (d.yeast) g.html.push(`<div class="tile wide"><div class="seg yeast" role="group" aria-label="${tx('Yeast type')}">${Object.values(LEAVENERS).map(l =>
+        `<button type="button" data-yeast="${l.short}" aria-pressed="${r.yeastType === l.short}" title="${tx(l.label)}">${tx(l.name)}</button>`).join('')}</div></div>`);
     else if (d.toggle) g.html.push(`<label class="tile wide switch-row"><span>${esc(d.label)}</span>
       <span class="switch"><input type="checkbox" data-rtoggle="${d.toggle}" ${r[d.toggle] ? 'checked' : ''}><span></span></span></label>`);
     else if (d.flourPick) g.html.push(`<div class="tile wide flour-pick"><label for="fp-0" class="label">${tx('Flour')}</label>${flourSelectHTML(0)}${flourInfoHTML()}</div>`);
@@ -306,6 +307,8 @@ function renderCalc() {
       if (d.flour === n - 1) g.html[g.html.length - 1] += '</div>';
     } else {
       g.html.push(tileHTML(d));
+      // Water advice gets its own row under the water and salt pair.
+      if (d.key === 'salt' && st.pizza) g.html.push('<div class="tile wide advice-box"><div class="advice" id="hyd-advice"></div></div>');
       if (d.sizer) g.html.push('<div class="tile wide size-box"><div class="advice" id="size-advice"></div></div>');
     }
   }
@@ -315,8 +318,7 @@ function renderCalc() {
     if (blend) blend.html.push(`<div class="tile wide flour-pick">${flourInfoHTML()}</div>`);
     if (blend) blend.html.push(`<p class="hint wide-note"><b class="${Math.abs(total - 100) < 0.01 ? 'ok-text' : 'warn'}">${esc(t('Total: {v}%', { v: round(total, 1) }))}</b> · ${tx('The blend always adds up to 100%: changing one flour adjusts the others.')}</p>`);
   }
-  const st = ST();
-  const intro = `<details class="style-intro" open><summary><h2>${tx(st.name)}</h2></summary><p>${tx(st.about)}</p>
+  const intro = `<details class="style-intro" ${state.introClosed ? '' : 'open'}><summary><h2>${tx(st.name)}</h2></summary><p>${tx(st.about)}</p>
     <ul class="traits">${st.traits.map(x => `<li>${tx(x)}</li>`).join('')}</ul>
     <button type="button" class="btn guide-link" data-go="guide">${tx('Step-by-step guide')}</button></details>`;
   // Half-width cards sit in pairs; a card left without a partner (before a full-width
@@ -405,7 +407,7 @@ function refreshRanges() {
       ? t('Makes a pizza about {cm} cm ({inch} in) across', { cm: size.cm, inch: size.inch })
       : t('Fills a pan of about {w} × {l} cm ({wi} × {li} in)', { w: size.w, l: size.l, wi: size.wi, li: size.li });
     sbox.innerHTML = `<span><b>${esc(now)}</b></span>
-      <span class="chips">${size.round ? tx('Dough for a pizza of:') : tx('Dough for a pan of:')} ${st.size.choices.map(c =>
+      <span class="chips"><span class="chips-label">${size.round ? tx('Dough for a pizza of:') : tx('Dough for a pan of:')}</span> ${st.size.choices.map(c =>
         `<button type="button" class="chip${weightFor(state.style, c) === R().ballWeight ? ' on' : ''}" data-setsize='${JSON.stringify(c)}'>${esc(label(c))}</button>`).join('')}</span>`;
   }
   const box = document.getElementById('hyd-advice');
@@ -687,7 +689,7 @@ function setValue(key, displayValue, quiet = false) {
   let v = Number(text);
   if (text === '' || text === '-' || !Number.isFinite(v)) {
     // Keep the old value rather than jumping to the minimum.
-    if (input) input.value = d.fmt(valueOf(d));
+    if (input) input.value = shown(d, valueOf(d));
     if (!quiet) toast(t('Enter a number for {label} ({min} to {max}).', { label: d.label, min: limitText(d, d.min), max: limitText(d, d.max) }));
     return;
   }
@@ -698,7 +700,7 @@ function setValue(key, displayValue, quiet = false) {
   v = clamped;
   R()[key] = round(v, 2);
   persist();
-  if (input) input.value = d.fmt(valueOf(d));
+  if (input) input.value = shown(d, valueOf(d));
   refreshRanges();
   renderResults();
 }
@@ -1493,6 +1495,11 @@ document.addEventListener('keydown', e => {
   if (inp && e.key === 'Enter') inp.blur();
   if (e.key === 'Escape') $('#menu').hidden = true;
 });
+// Remember a folded style description (toggle events don't bubble, so listen while capturing).
+document.addEventListener('toggle', e => {
+  if (!e.target.matches?.('.style-intro') || state.introClosed === !e.target.open) return;
+  state.introClosed = !e.target.open; persist();
+}, true);
 document.addEventListener('focusin', e => { if (e.target.matches('input.val')) e.target.select(); });
 
 document.addEventListener('submit', async e => {
