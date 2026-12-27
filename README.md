@@ -25,6 +25,7 @@ How the numbers are worked out is in [`docs/formulas.md`](docs/formulas.md) and 
 - **Leaveners:** fresh, active dry and instant yeast, plus firm and liquid sourdough with adjustable starter hydration.
   - Levain can be set automatically or by hand, and then shows the hours it supports.
 - **Pre-ferments and old dough:** poolish, biga, and old dough in or out.
+- **Step-by-step guide:** an illustrated guide for each style, from mixing to baking, using your own amounts, times and oven temperature. The same pictures appear on each bake mode step, and a coloured bar shows the time at room temperature, in the fridge and near the oven.
 - **Bake mode:** start a bake and get a step-by-step screen with a live countdown, an ingredient checklist, and steps for shaping and preheating, which re-time when you tap Done. **Add to calendar** exports every step with an alert (`.ics`), so you are reminded even with the app closed. The screen stays on while baking.
 - **Water temperature:** each style has a target dough temperature, and the recipe shows the water temperature to hit it for your room and mixer (by hand, stand or spiral).
 - **Bake planner:** enter when you can start and when you want to bake. Prozimi suggests plans that fit (long cold ferment, room temperature only, or rushed). Each shows the time split, yeast amount, leoparding score and a clock-time timeline with night steps flagged. One tap applies a plan. See [`docs/planner.md`](docs/planner.md).
