@@ -35,7 +35,7 @@ const freshRecipe = (key, oven = (state?.settings?.oven || 'gas')) =>
   structuredClone({ ...BASE, flourIds: [STYLE_FLOUR[key] || null, null, null, null], starterId: null, ...STYLES[key].defaults, ...(OVENS[oven]?.presets[key] || {}) });
 
 // ---------- State ----------
-let state = load() || { style: 'neapolitan', recipes: {}, settings: { ...DEFAULT_SETTINGS } };
+let state = load() || { style: 'contemporary', recipes: {}, settings: { ...DEFAULT_SETTINGS } };
 state.settings = { ...DEFAULT_SETTINGS, ...state.settings };
 if (!OVENS[state.settings.oven]) state.settings.oven = 'gas';
 if (!LANGS[state.settings.lang]) state.settings.lang = detectLang(navigator.languages || [navigator.language]);
@@ -45,7 +45,7 @@ for (const k of Object.keys(STYLES)) {
   state.recipes[k] = { ...freshRecipe(k), ...(state.recipes[k] || {}) };
   state.recipes[k].flours = normalizeFlours(state.recipes[k].flours, state.settings.floursCount);
 }
-if (!STYLES[state.style]) state.style = 'neapolitan';
+if (!STYLES[state.style]) state.style = 'contemporary';
 state.myFlours ||= [];
 state.starters ||= [];
 let view = 'calc';
